@@ -17,7 +17,7 @@ from sortbot_ros.trajectory_server import TrajectoryServer
 from sortbot_vision.types import CameraIntrinsics
 from youbot_sim.physics import Simulation
 from youbot_sim.platform import Platform
-from youbot_sim.scene import CAMERAS, TCP
+from youbot_sim.scene import TCP, cameras_for
 
 
 class Bridge(Node):
@@ -31,9 +31,7 @@ class Bridge(Node):
         if not 0 < self.rate <= 100:
             raise ValueError("camera_rate must be in (0, 100]")
         cameras = {}
-        for name, defaults in CAMERAS.items():
-            if profile == "wrist" and name != "wrist":
-                continue
+        for name, defaults in cameras_for(self.platform.robot, profile).items():
             fields = {}
             for key in ("xyz", "look_at", "fovy"):
                 default = getattr(defaults, key)

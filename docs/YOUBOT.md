@@ -42,7 +42,14 @@ docker cp youbot:/tmp/model ./out-youbot
 Крепление передней руки совпадает с `youbot`. Задняя рука использует штатное крепление
 из двухрукого Xacro, развёрнутое на 180°. Для второго комплекта доступны действия
 `arm_2_controller/follow_joint_trajectory` и `gripper_2_controller/follow_joint_trajectory`.
-Сценарий переноса кубика использует переднюю руку.
+Стол, красный кубик и синяя площадка расположены у левого борта (`+Y` в `base_footprint`).
+Сценарий переноса кубика у борта использует переднюю руку.
+
+Профиль `wrist` публикует кадры с обоих запястий. Задняя камера `wrist_2` прикреплена к
+`gripper_2_palm_link` и публикует `/wrist_2/image_raw` и `/wrist_2/camera_info`
+с кадром `wrist_2_optical`. Профиль `dual` также включает `exterior`: её центр
+находится в `(0, 0, 0.52)` относительно `base_footprint`, а точка наведения в `(0, 0.30, 0.04)`.
+Ракурс задней камеры настраивается через `wrist_2_xyz`, `wrist_2_look_at` и `wrist_2_fovy`.
 
 ```bash
 docker/run.sh ros2 launch sortbot_ros youbot.launch.py robot:=youbot_dual_arm profile:=dual

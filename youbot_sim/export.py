@@ -6,7 +6,7 @@ from xml.etree import ElementTree as ET
 import mujoco
 
 from .platform import ROBOTS, Platform
-from .scene import CAMERAS, scene
+from .scene import cameras_for, scene
 from .physics import Simulation
 from .model import numbers
 
@@ -19,7 +19,7 @@ def main():
     args = parser.parse_args()
     args.out.mkdir(exist_ok=True, parents=True)
     robot = Platform(robot=args.robot)
-    cameras = CAMERAS if args.profile == "dual" else {"wrist": CAMERAS["wrist"]}
+    cameras = cameras_for(robot.robot, args.profile)
     mjcf = ET.fromstring(scene(robot, cameras))
     initial = Simulation(robot, cameras).data
     ET.SubElement(ET.SubElement(mjcf, "keyframe"), "key", name="home",

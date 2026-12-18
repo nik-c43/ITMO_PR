@@ -18,7 +18,7 @@ from trajectory_msgs.msg import JointTrajectoryPoint
 
 from youbot_sim.platform import Platform
 from youbot_sim.reference import transfer
-from youbot_sim.scene import CAMERAS, EDGE, PICK, TARGET, ZONE_HALF
+from youbot_sim.scene import EDGE, WORKCELLS, ZONE_HALF, cameras_for
 
 
 class Check(Node):
@@ -34,7 +34,7 @@ class Check(Node):
         if self.mock:
             return
         profile = self.declare_parameter("profile", "wrist").value
-        self.cameras = list(CAMERAS) if profile == "dual" else ["wrist"]
+        self.cameras = cameras_for(self.platform.robot, profile)
         self.frames = {}
         self.now = 0.
         self.cubes = []
@@ -58,7 +58,10 @@ class Check(Node):
             raise RuntimeError("Bad RGB frame")
         if isinstance(msg, CameraInfo) and msg.k[0] <= 0:
             raise RuntimeError("Missing focal length")
-        self.frames[(msg.header.frame_id, type(msg))] = Time.from_msg(msg.header.stamp).nanoseconds
+        stamp = Time.from_msg(msg.header.stamp).nanoseconds
+        self.frames.setdefault(stamp, set()).add((msg.header.frame_id, type(msg)))
+        if len(self.frames) > 8:
+            del self.frames[min(self.frames)]
 
     def wait(self, ready, description, timeout=30.):
         deadline = time.monotonic() + timeout
@@ -96,6 +99,7 @@ class Check(Node):
         self.get_logger().info(f"{controller.name}: {len(feedback)} feedback messages, status {expected}")
 
     def check(self):
+        workcell = WORKCELLS[self.platform.robot]
         self.wait(lambda: all(c.server_is_ready() for c in self.action_clients.values()), "action discovery")
         self.wait(lambda: all(np.isfinite(self.state.get(n, np.nan)) for n in self.platform.names), "joint states")
         self.wait(lambda: self.tf.can_transform("base_link", "gripper_palm_link", Time()), "arm TF")
@@ -103,13 +107,14 @@ class Check(Node):
             self.wait(lambda: self.tf.can_transform("base_link", "gripper_2_palm_link", Time()), "rear arm TF")
         if not self.mock:
             self.wait(lambda: self.now > 0 and self.cubes, "simulation clock and cube")
-            if np.linalg.norm(self.cubes[-1] - PICK) > .001:
+            if np.linalg.norm(self.cubes[-1] - workcell.pick) > .001:
                 raise RuntimeError("Restart simulation before the transfer")
             for camera in self.cameras:
                 frame = camera + "_optical"
                 self.wait(lambda: self.tf.can_transform("base_link", frame, Time()), frame)
-            self.wait(lambda: len(self.frames) == 2*len(self.cameras)
-                      and len(set(self.frames.values())) == 1, "synchronized RGB/CameraInfo")
+            expected_frames = {(name + "_optical", cls) for name in self.cameras for cls in (Image, CameraInfo)}
+            self.wait(lambda: any(expected_frames <= received for received in self.frames.values()),
+                      "synchronized RGB/CameraInfo")
         for c in self.platform.controllers:
             hold = [self.state[n] for n in c.joints]
             self.send(c, [(5., hold)], cancel=True)
@@ -120,8 +125,8 @@ class Check(Node):
             self.send(controller, points)
         end = self.now + .4
         self.wait(lambda: self.now >= end, "settling")
-        error = np.abs(self.cubes[-1] - TARGET)
-        if (max(q[2] for q in self.cubes) < PICK[2] + .04 or error[2] > .001
+        error = np.abs(self.cubes[-1] - workcell.target)
+        if (max(q[2] for q in self.cubes) < workcell.pick[2] + .04 or error[2] > .001
                 or np.max(error[:2]) + EDGE / np.sqrt(2) > ZONE_HALF):
             raise RuntimeError(f"Transfer failed: cube at {self.cubes[-1]}")
         self.get_logger().info(f"Transfer OK, cube at {self.cubes[-1]} m")

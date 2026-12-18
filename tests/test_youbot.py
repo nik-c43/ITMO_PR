@@ -12,13 +12,18 @@ pytest.importorskip("ament_index_python")
 from youbot_sim.physics import Simulation
 from youbot_sim.platform import Platform
 from youbot_sim.reference import LIFT, pose, transfer
-from youbot_sim.scene import CAMERAS, PICK, TARGET
+from youbot_sim.scene import WORKCELLS, cameras_for
 from youbot_sim.trajectory import Execution, Trajectory
 
 
 @pytest.fixture(scope="module")
 def platform():
     return Platform()
+
+
+@pytest.fixture(scope="module")
+def dual_platform():
+    return Platform(robot="youbot_dual_arm")
 
 
 def test_platform_variants(platform):
@@ -36,8 +41,8 @@ def test_platform_variants(platform):
         assert all((p.text == "mock_components/GenericSystem") == mock for p in plugins)
 
 
-def test_dual_arm_replaces_rear_plate(platform):
-    dual = Platform(robot="youbot_dual_arm")
+def test_dual_arm_replaces_rear_plate(platform, dual_platform):
+    dual = dual_platform
     assert dual.urdf.find("link[@name='plate_link']") is None
     assert dual.urdf.find("link[@name='gripper_2_palm_link']") is not None
     front_mount = "joint[@name='arm_joint_0']/origin"
@@ -53,7 +58,7 @@ def test_dual_arm_replaces_rear_plate(platform):
     assert (rear_arm.name, rear_gripper.name) == ("arm_2_controller", "gripper_2_controller")
     front = sim.positions(platform.names)
     rear = sim.positions(rear_arm.joints)
-    np.testing.assert_allclose(rear, front[:5])
+    np.testing.assert_allclose(rear, pose(dual, LIFT, -WORKCELLS[dual.robot].pick_turn))
     rear[0] += .1
     sim.command(rear_arm.joints, rear)
     sim.command(rear_gripper.joints, [.009, .009])
@@ -104,9 +109,11 @@ def test_robot_visuals_are_separate_from_contacts(platform):
     assert model.geom("gripper_finger_link_l_pad").rgba[3] == 0
 
 
-@pytest.mark.parametrize("dual", [False, True])
-def test_rgb_and_optical_frames(platform, dual):
-    cameras = CAMERAS if dual else {"wrist": CAMERAS["wrist"]}
+@pytest.mark.parametrize("fixture", ["platform", "dual_platform"])
+@pytest.mark.parametrize("profile", ["wrist", "dual"])
+def test_rgb_and_optical_frames(request, fixture, profile):
+    platform = request.getfixturevalue(fixture)
+    cameras = cameras_for(platform.robot, profile)
     sim = Simulation(platform, cameras)
     assert sim.model.ncam == len(cameras)
     for name, cfg in cameras.items():
@@ -120,13 +127,29 @@ def test_rgb_and_optical_frames(platform, dual):
             renderer.update_scene(sim.data, camera=name)
             rgb = renderer.render()
             assert rgb.shape == (cfg.height, cfg.width, 3) and rgb.dtype == np.uint8
-            assert np.count_nonzero((rgb[:, :, 0] > 140) & (rgb[:, :, 1] < 45)) > 3
+            if name != "wrist_2":
+                assert np.count_nonzero((rgb[:, :, 0] > 140) & (rgb[:, :, 1] < 45)) > 3
 
 
+def test_dual_arm_workcell_is_on_the_left(dual_platform):
+    sim = Simulation(dual_platform)
+    exterior = sim.data.camera("exterior")
+    np.testing.assert_allclose(exterior.xpos, [0., 0., .52])
+    assert -exterior.xmat.reshape(3, 3)[1, 2] > 0
+    assert sim.model.camera("wrist_2").bodyid[0] == sim.model.body("gripper_2_palm_link").id
+    table = sim.model.geom("table")
+    assert table.pos[1] > table.size[1]
+    for point in (sim.cube, sim.data.site("target").xpos):
+        assert np.all(np.abs(point[:2] - table.pos[:2]) < table.size[:2])
+
+
+@pytest.mark.parametrize("fixture", ["platform", "dual_platform"])
 @pytest.mark.parametrize("pause", [0, 20, 200])
-def test_transfer(platform, pause):
+def test_transfer(request, fixture, pause):
+    platform = request.getfixturevalue(fixture)
+    workcell = WORKCELLS[platform.robot]
     sim = Simulation(platform)
-    np.testing.assert_allclose(sim.data.site("tcp").xpos, PICK + [0, 0, LIFT], atol=1e-8)
+    np.testing.assert_allclose(sim.data.site("tcp").xpos, workcell.pick + [0, 0, LIFT], atol=1e-8)
     for i, (controller, points) in enumerate(transfer(platform)):
         plan = Trajectory(controller, sim.positions(controller.joints), controller.joints, points)
         run = Execution(plan, sim.data.time)
@@ -140,13 +163,13 @@ def test_transfer(platform, pause):
             sim.step()
         sim.sync()
         if i in (2, 3):
-            assert sim.cube[2] > PICK[2] + .045
+            assert sim.cube[2] > workcell.pick[2] + .045
             contacts = {sim.model.geom(g).name for c in sim.data.contact for g in c.geom}
             assert {"gripper_finger_link_l_pad", "gripper_finger_link_r_pad", "cube"} <= contacts
             assert "table" not in contacts
     for _ in range(500):
         sim.step()
-    np.testing.assert_allclose(sim.cube, TARGET, atol=.001)
+    np.testing.assert_allclose(sim.cube, workcell.target, atol=.001)
     assert np.linalg.norm(sim.data.qvel[:3]) < .001
 
 
