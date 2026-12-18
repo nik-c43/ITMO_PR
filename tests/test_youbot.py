@@ -60,6 +60,22 @@ def test_zero_frames_and_limits(platform):
     assert m.neq == 0
 
 
+def test_robot_visuals_are_separate_from_contacts(platform):
+    model = Simulation(platform).model
+    geoms = [model.geom(i) for i in range(model.ngeom)]
+    visible_meshes = {
+        model.mesh(geom.dataid[0]).name: geom for geom in geoms
+        if geom.type[0] == mujoco.mjtGeom.mjGEOM_MESH and geom.rgba[3] > 0
+    }
+    for stem in ("base", "arm1", "finger"):
+        visual_names = [name for name in visible_meshes if name.startswith(f"visual_{stem}_")]
+        assert visual_names
+        assert sum(model.mesh(name).facenum[0] for name in visual_names) > 500
+    assert all(geom.contype[0] == geom.conaffinity[0] == 0 for geom in visible_meshes.values())
+    assert model.geom("gripper_finger_link_l_pad").contype[0] == 2
+    assert model.geom("gripper_finger_link_l_pad").rgba[3] == 0
+
+
 @pytest.mark.parametrize("dual", [False, True])
 def test_rgb_and_optical_frames(platform, dual):
     cameras = CAMERAS if dual else {"wrist": CAMERAS["wrist"]}

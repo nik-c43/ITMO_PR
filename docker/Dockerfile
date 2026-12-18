@@ -21,6 +21,8 @@ RUN set -e; while read -r name revision; do \
     source /opt/ros/jazzy/setup.bash; \
     colcon build --merge-install --cmake-args -DBUILD_TESTING=OFF
 
+RUN python3 -m pip install --no-cache-dir --break-system-packages "pycollada==0.9.2"
+
 ENV MUJOCO_GL=egl EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 \
     PYTHONPATH=/repo PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 COPY entrypoint.sh /entrypoint.sh
