@@ -20,6 +20,8 @@ setup(
     license="MIT",
     entry_points={
         "console_scripts": [
+            "youbot_bridge = sortbot_ros.youbot_bridge:main",
+            "check_youbot = sortbot_ros.check_youbot:main",
             "sim_bridge = sortbot_ros.sim_bridge:main",
             "cube_detector = sortbot_ros.cube_detector_node:main",
             "sorter = sortbot_ros.sorter_node:main",

@@ -11,8 +11,8 @@ from sortbot_vision.types import CameraIntrinsics, CubeDetection
 
 
 def to_stamp(seconds):
-    whole = int(seconds)
-    return Time(sec=whole, nanosec=int(round((seconds - whole) * 1e9)) % 1_000_000_000)
+    whole, nanos = divmod(round(seconds * 1e9), 1_000_000_000)
+    return Time(sec=whole, nanosec=nanos)
 
 
 def from_stamp(stamp):
