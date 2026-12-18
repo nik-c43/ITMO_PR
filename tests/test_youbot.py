@@ -36,6 +36,34 @@ def test_platform_variants(platform):
         assert all((p.text == "mock_components/GenericSystem") == mock for p in plugins)
 
 
+def test_dual_arm_replaces_rear_plate(platform):
+    dual = Platform(robot="youbot_dual_arm")
+    assert dual.urdf.find("link[@name='plate_link']") is None
+    assert dual.urdf.find("link[@name='gripper_2_palm_link']") is not None
+    front_mount = "joint[@name='arm_joint_0']/origin"
+    assert dual.urdf.find(front_mount).attrib == platform.urdf.find(front_mount).attrib
+    rear_mount = dual.joints["arm_2_joint_0"]
+    assert rear_mount.find("parent").get("link") == "base_link"
+    assert float(rear_mount.find("origin").get("xyz").split()[0]) < 0
+    assert float(rear_mount.find("origin").get("rpy").split()[2]) == pytest.approx(np.pi, abs=1e-4)
+
+    sim = Simulation(dual)
+    assert sim.model.nu == 14
+    rear_arm, rear_gripper = dual.controllers[2:]
+    assert (rear_arm.name, rear_gripper.name) == ("arm_2_controller", "gripper_2_controller")
+    front = sim.positions(platform.names)
+    rear = sim.positions(rear_arm.joints)
+    np.testing.assert_allclose(rear, front[:5])
+    rear[0] += .1
+    sim.command(rear_arm.joints, rear)
+    sim.command(rear_gripper.joints, [.009, .009])
+    for _ in range(500):
+        sim.step()
+    np.testing.assert_allclose(sim.positions(rear_arm.joints), rear, atol=.001)
+    np.testing.assert_allclose(sim.positions(rear_gripper.joints), [.009, .009], atol=.001)
+    np.testing.assert_allclose(sim.positions(platform.names), front, atol=.001)
+
+
 def test_zero_frames_and_limits(platform):
     sim = Simulation(platform)
     m, d = sim.model, sim.data

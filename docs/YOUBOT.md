@@ -36,6 +36,27 @@ docker cp youbot:/tmp/model ./out-youbot
 левый развёрнут на π. Для эталона используются 11 и 8,4 мм на палец в пределах
 мягкого диапазона 1–11 мм. При контакте фактическая координата может отличаться от команды.
 
+## Два манипулятора
+
+Вариант `youbot_dual_arm` убирает заднюю площадку и ставит на базу вторую руку с захватом.
+Крепление передней руки совпадает с `youbot`. Задняя рука использует штатное крепление
+из двухрукого Xacro, развёрнутое на 180°. Для второго комплекта доступны действия
+`arm_2_controller/follow_joint_trajectory` и `gripper_2_controller/follow_joint_trajectory`.
+Сценарий переноса кубика использует переднюю руку.
+
+```bash
+docker/run.sh ros2 launch sortbot_ros youbot.launch.py robot:=youbot_dual_arm profile:=dual
+```
+
+Чтобы экспортировать модель, выполните на хосте во втором терминале
+
+```bash
+docker exec youbot /entrypoint.sh python3 -m youbot_sim.export /tmp/model --robot youbot_dual_arm --profile dual
+docker cp youbot:/tmp/model ./out-youbot-dual-arm
+```
+
+Проверка двухрукой конфигурации запускается через `docker/run.sh docker/check.sh dual youbot_dual_arm`.
+
 ## Допущения физики
 
 - `base_footprint` совпадает с миром MuJoCo. Колёса и поворотные опоры фиксированы в нуле.

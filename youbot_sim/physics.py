@@ -12,6 +12,8 @@ class Simulation:
         self.indices = {n: self.model.joint(n).qposadr[0] for n in self.names}
         self.actuators = {n: self.model.actuator(n).id for n in self.names}
         home = [*pose(platform, LIFT), *OPEN]
+        if platform.robot == "youbot_dual_arm":
+            home *= 2
         self.data.qpos[list(self.indices.values())] = home
         self.command(self.names, home)
         mujoco.mj_forward(self.model, self.data)

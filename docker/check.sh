@@ -3,8 +3,8 @@
 set -eu
 case "${1:-dual}" in
     wrist|dual)
-        launch=(sortbot_ros youbot.launch.py "profile:=${1:-dual}" namespace:=test)
-        client=(-r __ns:=/test -p "profile:=${1:-dual}") ;;
+        launch=(sortbot_ros youbot.launch.py "profile:=${1:-dual}" "robot:=${2:-youbot}" namespace:=test)
+        client=(-r __ns:=/test -p "profile:=${1:-dual}" -p "robot:=${2:-youbot}") ;;
     mock)
         launch=(youbot_bringup control.launch.py robot:=youbot use_mock:=true rviz:=false)
         client=(-p mock:=true) ;;

@@ -24,7 +24,7 @@ from youbot_sim.scene import CAMERAS, EDGE, PICK, TARGET, ZONE_HALF
 class Check(Node):
     def __init__(self):
         super().__init__("check_youbot")
-        self.platform = Platform()
+        self.platform = Platform(robot=self.declare_parameter("robot", "youbot").value)
         self.mock = self.declare_parameter("mock", False).value
         self.action_clients = {c.name: ActionClient(self, Follow, c.action) for c in self.platform.controllers}
         self.state = {}
@@ -99,6 +99,8 @@ class Check(Node):
         self.wait(lambda: all(c.server_is_ready() for c in self.action_clients.values()), "action discovery")
         self.wait(lambda: all(np.isfinite(self.state.get(n, np.nan)) for n in self.platform.names), "joint states")
         self.wait(lambda: self.tf.can_transform("base_link", "gripper_palm_link", Time()), "arm TF")
+        if self.platform.robot == "youbot_dual_arm":
+            self.wait(lambda: self.tf.can_transform("base_link", "gripper_2_palm_link", Time()), "rear arm TF")
         if not self.mock:
             self.wait(lambda: self.now > 0 and self.cubes, "simulation clock and cube")
             if np.linalg.norm(self.cubes[-1] - PICK) > .001:

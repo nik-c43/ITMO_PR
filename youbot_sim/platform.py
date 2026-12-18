@@ -1,4 +1,4 @@
-"""One-arm platform contract. Positions are radians (arm) and metres (fingers)."""
+"""youBot platform contract. Positions are radians (arm) and metres (fingers)."""
 from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -8,15 +8,24 @@ import xacro
 import yaml
 from ament_index_python.packages import get_package_share_directory
 
+ROBOTS = ("youbot", "youbot_dual_arm")
+
 
 def share(package):
     return Path(get_package_share_directory(package))
 
 
-def expand(mock=True):
-    path = share("youbot_control") / "robots/youbot.urdf.xacro"
+def expand(mock=True, robot="youbot"):
+    if robot not in ROBOTS:
+        raise ValueError(f"Unknown youBot variant: {robot}")
+    path = share("youbot_control") / "robots" / f"{robot}.urdf.xacro"
     xml = xacro.process_file(str(path), mappings={"use_mock_hardware": str(mock).lower()})
-    return ET.fromstring(xml.toxml())
+    urdf = ET.fromstring(xml.toxml())
+    if robot == "youbot_dual_arm":
+        # Keep the front arm at the single-arm mount for the existing workcell.
+        front_mount = "joint[@name='arm_joint_0']/origin"
+        urdf.find(front_mount).attrib.update(expand(mock).find(front_mount).attrib)
+    return urdf
 
 
 @dataclass(frozen=True)
@@ -34,8 +43,9 @@ class Controller:
 
 
 class Platform:
-    def __init__(self, mock=True):
-        self.urdf = expand(mock)
+    def __init__(self, mock=True, robot="youbot"):
+        self.robot = robot
+        self.urdf = expand(mock, robot)
         self.joints = {j.get("name"): j for j in self.urdf.findall("joint")}
         self.fixed_base = tuple(n for n, j in self.joints.items() if j.get("type") == "continuous")
         hardware = {j.get("name"): j for j in self.urdf.findall("ros2_control/joint")}
@@ -63,4 +73,9 @@ class Platform:
         self.arm = controller("arm_controller", "revolute", 5, 0.01)
         self.gripper = controller("gripper_controller", "prismatic", 2, 0.001)
         self.controllers = (self.arm, self.gripper)
-        self.names = self.arm.joints + self.gripper.joints
+        if robot == "youbot_dual_arm":
+            self.controllers += (
+                controller("arm_2_controller", "revolute", 5, 0.01),
+                controller("gripper_2_controller", "prismatic", 2, 0.001),
+            )
+        self.names = tuple(name for spec in self.controllers for name in spec.joints)

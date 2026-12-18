@@ -23,7 +23,7 @@ from youbot_sim.scene import CAMERAS, TCP
 class Bridge(Node):
     def __init__(self):
         super().__init__("youbot_sim")
-        self.platform = Platform()
+        self.platform = Platform(robot=self.declare_parameter("robot", "youbot").value)
         profile = self.declare_parameter("profile", "wrist").value
         if profile not in ("wrist", "dual"):
             raise ValueError("Expected wrist or dual")
