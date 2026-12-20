@@ -124,7 +124,7 @@ def add_robot(root, platform):
         child = joint.find("child").get("link")
         link = links[child]
         body = bodies[child] = ET.SubElement(parent, "body", name=child, **pose(joint))
-        finger = name in platform.gripper.joints
+        finger = name in platform.names and joint.get("type") == "prismatic"
         collision_geometry(asset, body, link, finger)
         visual_geometry(asset, body, link, colors, visual_meshes)
         inertial = link.find("inertial")

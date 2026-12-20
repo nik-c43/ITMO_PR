@@ -56,6 +56,11 @@ def test_dual_arm_replaces_rear_plate(platform, dual_platform):
     assert sim.model.nu == 14
     rear_arm, rear_gripper = dual.controllers[2:]
     assert (rear_arm.name, rear_gripper.name) == ("arm_2_controller", "gripper_2_controller")
+    for name in rear_gripper.joints:
+        finger = sim.model.joint(name)
+        assert finger.type[0] == mujoco.mjtJoint.mjJNT_SLIDE
+        link = sim.model.body(finger.bodyid[0]).name
+        assert sim.model.geom(link + "_pad").contype[0] == 2
     front = sim.positions(platform.names)
     rear = sim.positions(rear_arm.joints)
     np.testing.assert_allclose(rear, pose(dual, LIFT, -WORKCELLS[dual.robot].pick_turn))
